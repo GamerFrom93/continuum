@@ -10,7 +10,7 @@ interface AutoApproveBarProps {
 }
 
 const AutoApproveBar = ({ style }: AutoApproveBarProps) => {
-	const { autoApprovalSettings } = useExtensionState()
+	const { autoApprovalSettings, perplexityMode, perplexityModel, perplexityModels } = useExtensionState()
 
 	const [isModalVisible, setIsModalVisible] = useState(false)
 	const buttonRef = useRef<HTMLDivElement>(null)
@@ -44,6 +44,10 @@ const AutoApproveBar = ({ style }: AutoApproveBarProps) => {
 			return <span className={baseClasses}>None</span>
 		}
 
+		const selectedPerplexityLabel = perplexityMode
+			? perplexityModels.find((m) => m.id === perplexityModel)?.label || perplexityModel || "Default (Auto)"
+			: ""
+
 		return (
 			<span className={baseClasses}>
 				{actionsToShow.map((action, index) => (
@@ -59,6 +63,10 @@ const AutoApproveBar = ({ style }: AutoApproveBarProps) => {
 	const borderColor = `color-mix(in srgb, ${getAsVar(VSC_TITLEBAR_INACTIVE_FOREGROUND)} 20%, transparent)`
 	const borderGradient = `linear-gradient(to bottom, ${borderColor} 0%, transparent 50%)`
 	const bgGradient = `linear-gradient(to bottom, color-mix(in srgb, var(--vscode-sideBar-background) 96%, white) 0%, transparent 80%)`
+
+	const selectedPerplexityLabel = perplexityMode
+		? perplexityModels.find((m) => m.id === perplexityModel)?.label || perplexityModel || "Default (Auto)"
+		: ""
 
 	return (
 		<div
@@ -108,6 +116,9 @@ const AutoApproveBar = ({ style }: AutoApproveBarProps) => {
 				<div className="flex flex-nowrap items-center gap-1 min-w-0 flex-1">
 					<span className="whitespace-nowrap">Auto-approve:</span>
 					{getEnabledActionsText()}
+					{perplexityMode && (
+						<span className="text-xs text-muted-foreground truncate ml-1">· Model: {selectedPerplexityLabel}</span>
+					)}
 				</div>
 				{isModalVisible ? <ChevronDownIcon size={16} /> : <ChevronRightIcon size={16} />}
 			</div>

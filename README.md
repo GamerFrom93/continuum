@@ -30,6 +30,11 @@ In accordance with Section 4 of the Apache License 2.0, the following changes ha
 
 ---
 
+## Optional Companion Extensions
+
+- **Perplexity MCP (`Nskha.perplexity-vscode`)** — [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=Nskha.perplexity-vscode) — is **optional** for Continuum's Plan/Act coding modes, **but required** to use the **Perplexity** 3rd mode dial.
+- Each user signs in with their own Perplexity account (`Perplexity: Login`) and enables the Perplexity MCP server in Continuum's MCP Servers tab.
+
 ## Building from Source
 
 ```powershell

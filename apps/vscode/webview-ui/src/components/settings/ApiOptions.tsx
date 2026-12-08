@@ -1,8 +1,9 @@
-import { SetModelNicknameRequest } from "@shared/proto/cline/models"
+import { StringRequest } from "@shared/proto/cline/common"
+import { SelectLocalModelProfileRequest, SetModelNicknameRequest } from "@shared/proto/cline/models"
 import type { Mode } from "@shared/storage/types"
-import { VSCodeTextField } from "@vscode/webview-ui-toolkit/react"
+import { VSCodeButton, VSCodeTextField } from "@vscode/webview-ui-toolkit/react"
 import Fuse from "fuse.js"
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
+import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import styled from "styled-components"
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -97,6 +98,7 @@ const ApiOptions = ({
 		remoteConfigSettings,
 		planModeModelNicknames = {},
 		actModeModelNicknames = {},
+		localModelProfiles = [],
 	} = useExtensionState()
 
 	const selectedProvider =
@@ -120,6 +122,34 @@ const ApiOptions = ({
 		? undefined
 		: (getGenericProviderSettings(selectedProvider, catalogProviderListing) ??
 			getFallbackGenericProviderSettings(selectedProvider))
+
+	const [selectedProfileId, setSelectedProfileId] = useState<string>("")
+
+	// Handler to quickly select a saved local model profile, regardless of the current provider
+	const handleSelectProfile = useCallback(
+		async (profileId: string) => {
+			setSelectedProfileId(profileId)
+			if (!profileId) return
+			try {
+				await ModelsServiceClient.selectLocalModelProfile(
+					SelectLocalModelProfileRequest.create({ profileId, mode: currentMode }),
+				)
+			} catch (error) {
+				console.error("Failed to select local model profile:", error)
+			}
+		},
+		[currentMode],
+	)
+
+	const handleDeleteProfile = useCallback(async () => {
+		if (!selectedProfileId) return
+		try {
+			await ModelsServiceClient.deleteLocalModelProfile(StringRequest.create({ value: selectedProfileId }))
+			setSelectedProfileId("")
+		} catch (error) {
+			console.error("Failed to delete local model profile:", error)
+		}
+	}, [selectedProfileId])
 
 	const { handleModeFieldChange } = useApiConfigurationHandlers()
 
@@ -282,6 +312,44 @@ const ApiOptions = ({
 				}
 				`}
 			</style>
+			{localModelProfiles.length > 0 && (
+				<div className="mb-1.5">
+					<div className="flex items-center justify-between mb-1">
+						<label htmlFor="saved-local-profiles-quick">
+							<span style={{ fontWeight: 500 }}>Saved Profiles</span>
+						</label>
+						{selectedProfileId && (
+							<VSCodeButton
+								appearance="secondary"
+								onClick={() => void handleDeleteProfile()}
+								title="Delete selected profile">
+								Delete
+							</VSCodeButton>
+						)}
+					</div>
+					<select
+						aria-label="Saved Profiles"
+						className="w-full rounded px-2 py-1 text-xs cursor-pointer"
+						id="saved-local-profiles-quick"
+						onChange={(e) => void handleSelectProfile(e.target.value)}
+						style={{
+							background: "var(--vscode-dropdown-background)",
+							color: "var(--vscode-dropdown-foreground)",
+							border: "1px solid var(--vscode-dropdown-border)",
+						}}
+						value={selectedProfileId}>
+						<option value="">Select a saved profile...</option>
+						{localModelProfiles.map((profile) => {
+							const label = profile.nickname?.trim() || profile.modelId || "Unnamed"
+							return (
+								<option key={profile.id} value={profile.id}>
+									{`${label}${profile.baseUrl ? ` (${profile.baseUrl})` : ""}`}
+								</option>
+							)
+						})}
+					</select>
+				</div>
+			)}
 			<DropdownContainer className="dropdown-container">
 				{remoteConfigSettings?.remoteConfiguredProviders && remoteConfigSettings.remoteConfiguredProviders.length > 0 ? (
 					<Tooltip>

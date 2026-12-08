@@ -11,9 +11,19 @@ type HistoryPreviewProps = {
 }
 
 const HistoryPreview = ({ showHistoryView }: HistoryPreviewProps) => {
-	const { taskHistory } = useExtensionState()
-	const previewItems = useMemo(() => taskHistory.filter((item) => item.ts && item.task).slice(0, 3), [taskHistory])
-	const resolvedCloudStatuses = useResolvedCloudStatuses(previewItems)
+	const { taskHistory, perplexityHistory = [], openPerplexityThread } = useExtensionState()
+	const previewItems = useMemo(() => {
+		const taskItems = taskHistory
+			.filter((item) => item.ts && item.task)
+			.map((item) => ({ kind: "task" as const, ts: item.ts, item }))
+		const pplxItems = perplexityHistory
+			.filter((item) => item.ts && item.title)
+			.map((item) => ({ kind: "perplexity" as const, ts: item.ts, item }))
+		return [...taskItems, ...pplxItems].sort((a, b) => b.ts - a.ts).slice(0, 3)
+	}, [taskHistory, perplexityHistory])
+	const resolvedCloudStatuses = useResolvedCloudStatuses(
+		useMemo(() => previewItems.filter((p) => p.kind === "task").map((p) => p.item), [previewItems]),
+	)
 	const isCostVisible = useUsageCostVisibility()
 	const handleHistorySelect = (id: string) => {
 		TaskServiceClient.showTaskWithId(StringRequest.create({ value: id })).catch((error) =>
@@ -135,7 +145,7 @@ const HistoryPreview = ({ showHistoryView }: HistoryPreviewProps) => {
 						Recent
 					</span>
 				</div>
-				{taskHistory.filter((item) => item.ts && item.task).length > 0 && (
+				{(taskHistory.filter((item) => item.ts && item.task).length > 0 || perplexityHistory.length > 0) && (
 					<button
 						aria-label="View all history"
 						className="history-view-all-btn"
@@ -150,35 +160,55 @@ const HistoryPreview = ({ showHistoryView }: HistoryPreviewProps) => {
 			{
 				<div className="px-4">
 					{previewItems.length > 0 ? (
-						previewItems.map((item) => (
-							<div className="history-preview-item" key={item.id} onClick={() => handleHistorySelect(item.id)}>
-								<div className="history-task-content">
-									{item.isFavorited && (
-										<span
-											aria-label="Favorited"
-											className="codicon codicon-star-full"
-											style={{
-												color: "var(--vscode-button-background)",
-												flexShrink: 0,
-											}}
-										/>
-									)}
-									<div className="history-task-description ph-no-capture">{item.task}</div>
-									{item.isLegacy && <span className="history-cost-chip">Legacy</span>}
-									{item.executionTarget === "cloud" && (
-										<CloudStatusPill status={resolvedCloudStatuses.get(item.id) ?? item.cloudStatus} />
-									)}
+						previewItems.map((entry) =>
+							entry.kind === "perplexity" ? (
+								<div
+									className="history-preview-item"
+									key={entry.item.id}
+									onClick={() => openPerplexityThread(entry.item)}>
+									<div className="history-task-content">
+										<div className="history-task-description ph-no-capture">{entry.item.title}</div>
+									</div>
+									<div className="history-meta-stack">
+										<span className="history-date">{formatDate(entry.item.ts)}</span>
+										<span className="history-cost-chip">Perplexity</span>
+									</div>
 								</div>
-								<div className="history-meta-stack">
-									<span className="history-date">{formatDate(item.ts)}</span>
-									{item.totalCost != null &&
-										item.executionTarget !== "cloud" &&
-										isCostVisible(item.apiProvider) && (
-											<span className="history-cost-chip">${item.totalCost.toFixed(2)}</span>
+							) : (
+								<div
+									className="history-preview-item"
+									key={entry.item.id}
+									onClick={() => handleHistorySelect(entry.item.id)}>
+									<div className="history-task-content">
+										{entry.item.isFavorited && (
+											<span
+												aria-label="Favorited"
+												className="codicon codicon-star-full"
+												style={{
+													color: "var(--vscode-button-background)",
+													flexShrink: 0,
+												}}
+											/>
 										)}
+										<div className="history-task-description ph-no-capture">{entry.item.task}</div>
+										{entry.item.isLegacy && <span className="history-cost-chip">Legacy</span>}
+										{entry.item.executionTarget === "cloud" && (
+											<CloudStatusPill
+												status={resolvedCloudStatuses.get(entry.item.id) ?? entry.item.cloudStatus}
+											/>
+										)}
+									</div>
+									<div className="history-meta-stack">
+										<span className="history-date">{formatDate(entry.item.ts)}</span>
+										{entry.item.totalCost != null &&
+											entry.item.executionTarget !== "cloud" &&
+											isCostVisible(entry.item.apiProvider) && (
+												<span className="history-cost-chip">${entry.item.totalCost.toFixed(2)}</span>
+											)}
+									</div>
 								</div>
-							</div>
-						))
+							),
+						)
 					) : (
 						<div
 							style={{

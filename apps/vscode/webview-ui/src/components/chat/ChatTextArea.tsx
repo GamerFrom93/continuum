@@ -1251,7 +1251,13 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 				}
 				case "openai": {
 					const legacyNick = (mode === "plan" ? planModeOpenAiModelNickname : actModeOpenAiModelNickname)?.trim()
-					return `openai-compat:${legacyNick || getNicknamedId(selectedModelId)}`
+					const label = legacyNick || getNicknamedId(selectedModelId)
+					const baseUrl = apiConfiguration?.openAiBaseUrl || ""
+					const isLocalEndpoint =
+						/^(https?:\/\/)?(localhost|127\.0\.0\.1|0\.0\.0\.0|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|100\.(?:6[4-9]|[7-9]\d|1[0-1]\d|12[0-7])\.\d+\.\d+|[^/:.]+\.local|strix)(:\d+)?(\/|$)/i.test(
+							baseUrl.trim(),
+						)
+					return isLocalEndpoint ? `Local:${label}` : label
 				}
 				case "vscode-lm": {
 					const raw = vsCodeLmModelSelector

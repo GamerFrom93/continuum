@@ -22,6 +22,12 @@ service McpService {
   // Calls a connected Perplexity MCP server directly without an in-between LLM
   rpc callPerplexityMcp(CallPerplexityMcpRequest) returns (CallPerplexityMcpResponse);
 
+  // Fetches available Perplexity models from the connected Perplexity MCP server
+  rpc getPerplexityModels(EmptyRequest) returns (PerplexityModelsResponse);
+
+  // Deletes a saved Perplexity chat thread from history
+  rpc deletePerplexityThread(StringRequest) returns (Empty);
+
   // Subscribe to MCP server updates
   rpc subscribeToMcpServers(EmptyRequest) returns (stream McpServers);
 }
@@ -31,6 +37,10 @@ message CallPerplexityMcpRequest {
   string query = 2;
   optional string server_name = 3;
   optional string tool_name = 4;
+  optional string model = 5;
+  optional string follow_up_context = 6;
+  optional bool is_first_message = 7;
+  optional string thread_id = 8;
 }
 
 message CallPerplexityMcpResponse {
@@ -38,6 +48,18 @@ message CallPerplexityMcpResponse {
   string server_name = 2;
   string tool_name = 3;
   bool is_error = 4;
+  optional string thread_url = 5;
+  optional string follow_up_context = 6;
+  optional string thread_id = 7;
+}
+
+message PerplexityModelOption {
+  string id = 1;
+  string label = 2;
+}
+
+message PerplexityModelsResponse {
+  repeated PerplexityModelOption models = 1;
 }
 
 message ToggleMcpServerRequest {

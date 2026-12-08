@@ -10,7 +10,7 @@ import {
 import { BrowserSettings, DEFAULT_BROWSER_SETTINGS } from "@shared/BrowserSettings"
 import { ClineRulesToggles } from "@shared/cline-rules"
 import type { CloudTaskTargetSelection, RememberedCloudStatuses } from "@shared/cloud/cloud-sessions"
-import type { LocalModelProfile } from "@shared/ExtensionMessage"
+import type { LocalModelProfile, PerplexityHistoryItem } from "@shared/ExtensionMessage"
 import { HistoryItem } from "@shared/HistoryItem"
 import { DEFAULT_MCP_DISPLAY_MODE, McpDisplayMode } from "@shared/McpDisplayMode"
 import { toLegacyApiProvider } from "@shared/model-catalog/provider-helpers"
@@ -73,6 +73,7 @@ const GLOBAL_STATE_FIELDS = {
 	userInfo: { default: undefined as UserInfo | undefined },
 	favoritedModelIds: { default: [] as string[] },
 	localModelProfiles: { default: [] as LocalModelProfile[] },
+	perplexityHistory: { default: [] as PerplexityHistoryItem[] },
 	planModeOpenAiModelNickname: { default: undefined as string | undefined },
 	actModeOpenAiModelNickname: { default: undefined as string | undefined },
 	planModeModelNicknames: { default: {} as Record<string, string> },

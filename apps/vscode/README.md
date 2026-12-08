@@ -16,3 +16,8 @@ An independent, unofficial fork of [Cline](https://github.com/cline/cline) tailo
 - **Saved Local Model Profiles & Nicknames:** Save and switch between local OpenAI-compatible endpoints (e.g., different ports/keys/models) with an optional display nickname.
 - **Direct Perplexity MCP Mode:** Third mode dial alongside Plan and Act for querying a connected Perplexity MCP server directly without an intermediary LLM.
 - **ClinePass removed:** Subscription prompts and ClinePass provider entries have been removed.
+
+## Optional Companion Extensions
+
+- **Perplexity MCP (`Nskha.perplexity-vscode`)** — [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=Nskha.perplexity-vscode) — is **optional** for Continuum's Plan/Act coding modes, **but required** to use the **Perplexity** 3rd mode dial.
+- Each user signs in with their own Perplexity account (`Perplexity: Login`) and enables the Perplexity MCP server in Continuum's MCP Servers tab.

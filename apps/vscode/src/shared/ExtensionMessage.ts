@@ -46,6 +46,16 @@ export interface LocalModelProfile {
 	hasApiKey?: boolean
 }
 
+export interface PerplexityHistoryItem {
+	id: string
+	ts: number
+	title: string
+	threadUrl?: string
+	followUpContext?: string
+	model?: string
+	messages: ClineMessage[]
+}
+
 export interface ExtensionState {
 	isNewUser: boolean
 	welcomeViewCompleted: boolean
@@ -135,6 +145,7 @@ export interface ExtensionState {
 	worktreesEnabled?: ClineFeatureSetting
 	favoritedModelIds: string[]
 	localModelProfiles?: LocalModelProfile[]
+	perplexityHistory?: PerplexityHistoryItem[]
 	planModeOpenAiModelNickname?: string
 	actModeOpenAiModelNickname?: string
 	planModeModelNicknames?: Record<string, string>

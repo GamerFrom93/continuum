@@ -39,6 +39,13 @@ export function useMessageHandlers(messages: ClineMessage[], chatState: ChatStat
 		perplexityMode,
 		perplexityMessages,
 		setPerplexityMessages,
+		perplexityThreadId,
+		setPerplexityThreadId,
+		perplexityModel,
+		perplexityThreadUrl,
+		setPerplexityThreadUrl,
+		perplexityFollowUpContext,
+		setPerplexityFollowUpContext,
 	} = useExtensionState()
 	const {
 		setInputValue,
@@ -272,13 +279,41 @@ export function useMessageHandlers(messages: ClineMessage[], chatState: ChatStat
 
 				if (perplexityMode && messageToSend && !recoveryDraft) {
 					clearSentMessageState()
-					setSendingDisabled(true)
 					const isStandalonePerplexity =
 						messages.length === 0 ||
 						(messages.length > 0 && perplexityMessages.length > 0 && messages === perplexityMessages)
+
+					if (/^\/(thread|link)\b/i.test(messageToSend.trim())) {
+						const linkText = perplexityThreadUrl
+							? `Full thread: ${perplexityThreadUrl}`
+							: "No Perplexity thread link yet — send a message first."
+						if (isStandalonePerplexity) {
+							setPerplexityMessages((prev) => [
+								...prev,
+								{
+									ts: Date.now(),
+									type: "say",
+									say: "user_feedback",
+									text: messageToSend,
+									partial: false,
+								},
+								{
+									ts: Date.now() + 1,
+									type: "say",
+									say: "text",
+									text: linkText,
+									partial: false,
+								},
+							])
+						}
+						return
+					}
+
+					setSendingDisabled(true)
 					const responseTs = Date.now() + 1
+					const isFirstMessage = perplexityMessages.length === 0
 					if (isStandalonePerplexity) {
-						const userSay = perplexityMessages.length === 0 ? "task" : "user_feedback"
+						const userSay = isFirstMessage ? "task" : "user_feedback"
 						setPerplexityMessages((prev) => [
 							...prev,
 							{
@@ -303,8 +338,21 @@ export function useMessageHandlers(messages: ClineMessage[], chatState: ChatStat
 						const response = await McpServiceClient.callPerplexityMcp(
 							CallPerplexityMcpRequest.create({
 								query: messageToSend,
+								model: perplexityModel || undefined,
+								followUpContext: perplexityFollowUpContext || undefined,
+								isFirstMessage,
+								threadId: perplexityThreadId || undefined,
 							}),
 						)
+						if (response.threadId) {
+							setPerplexityThreadId(response.threadId)
+						}
+						if (response.threadUrl) {
+							setPerplexityThreadUrl(response.threadUrl)
+						}
+						if (response.followUpContext) {
+							setPerplexityFollowUpContext(response.followUpContext)
+						}
 						if (isStandalonePerplexity) {
 							setPerplexityMessages((prev) =>
 								prev.map((msg) =>
@@ -519,6 +567,13 @@ export function useMessageHandlers(messages: ClineMessage[], chatState: ChatStat
 			perplexityMode,
 			perplexityMessages,
 			setPerplexityMessages,
+			perplexityThreadId,
+			setPerplexityThreadId,
+			perplexityModel,
+			perplexityThreadUrl,
+			setPerplexityThreadUrl,
+			perplexityFollowUpContext,
+			setPerplexityFollowUpContext,
 		],
 	)
 
@@ -538,9 +593,20 @@ export function useMessageHandlers(messages: ClineMessage[], chatState: ChatStat
 			setPendingUserMessage(undefined)
 			setPendingResponse(undefined)
 			setPerplexityMessages([])
+			setPerplexityThreadId("")
+			setPerplexityThreadUrl("")
+			setPerplexityFollowUpContext("")
 			await TaskServiceClient.clearTask(EmptyRequest.create({}))
 		},
-		[messages.length, setPendingUserMessage, setPendingResponse, setPerplexityMessages],
+		[
+			messages.length,
+			setPendingUserMessage,
+			setPendingResponse,
+			setPerplexityMessages,
+			setPerplexityThreadId,
+			setPerplexityThreadUrl,
+			setPerplexityFollowUpContext,
+		],
 	)
 
 	// Start a new task

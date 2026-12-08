@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react"
 import { useClickAway } from "react-use"
+import { useExtensionState } from "@/context/ExtensionStateContext"
 import { useAutoApproveActions } from "@/hooks/useAutoApproveActions"
 import { getAsVar, VSC_TITLEBAR_INACTIVE_FOREGROUND } from "@/utils/vscStyles"
 import AutoApproveMenuItem from "./AutoApproveMenuItem"
@@ -16,9 +17,16 @@ interface AutoApproveModalProps {
 
 const AutoApproveModal: React.FC<AutoApproveModalProps> = ({ isVisible, setIsVisible, buttonRef, ACTION_METADATA }) => {
 	const { isChecked, updateAction } = useAutoApproveActions()
+	const { perplexityModels, perplexityModel, setPerplexityModel, refreshPerplexityModels } = useExtensionState()
 	const modalRef = useRef<HTMLDivElement>(null)
 	const itemsContainerRef = useRef<HTMLDivElement>(null)
 	const [containerWidth, setContainerWidth] = useState(0)
+
+	useEffect(() => {
+		if (isVisible && perplexityModels.length === 0) {
+			void refreshPerplexityModels()
+		}
+	}, [isVisible, perplexityModels.length, refreshPerplexityModels])
 
 	useClickAway(modalRef, (e) => {
 		// Skip if click was on the button that toggles the modal
@@ -68,7 +76,7 @@ const AutoApproveModal: React.FC<AutoApproveModalProps> = ({ isVisible, setIsVis
 					maxHeight: "60vh",
 				}}>
 				<div className="mb-2.5 text-muted-foreground text-xs cursor-pointer" onClick={() => setIsVisible(false)}>
-					Let Cline take these actions without asking for approval.{" "}
+					Let the Agent take these actions without asking for approval.{" "}
 					<a
 						className="text-link hover:text-link-hover"
 						href="https://docs.cline.bot/features/auto-approve#auto-approve"
@@ -101,6 +109,31 @@ const AutoApproveModal: React.FC<AutoApproveModalProps> = ({ isVisible, setIsVis
 					{ACTION_METADATA.map((action) => (
 						<AutoApproveMenuItem action={action} isChecked={isChecked} key={action.id} onToggle={updateAction} />
 					))}
+
+					{/* Bottom-right slot: Perplexity Model Selection */}
+					<div
+						className="flex items-center justify-between gap-2 px-2 py-1 rounded break-inside-avoid"
+						style={{ minHeight: 28 }}
+						title="Select which Perplexity model is used in Perplexity mode (updates from Perplexity MCP)">
+						<span className="text-xs text-muted-foreground whitespace-nowrap">Model Selection</span>
+						<select
+							aria-label="Perplexity Model Selection"
+							className="text-xs rounded px-1.5 py-0.5 max-w-[140px] cursor-pointer"
+							onChange={(e) => setPerplexityModel(e.target.value)}
+							style={{
+								background: "var(--vscode-dropdown-background)",
+								color: "var(--vscode-dropdown-foreground)",
+								border: "1px solid var(--vscode-dropdown-border)",
+							}}
+							value={perplexityModel}>
+							<option value="">Default (Auto)</option>
+							{perplexityModels.map((m) => (
+								<option key={m.id} value={m.id}>
+									{m.label}
+								</option>
+							))}
+						</select>
+					</div>
 				</div>
 			</div>
 		</div>

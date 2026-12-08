@@ -379,60 +379,14 @@ export const OpenAICompatibleProvider = ({
 
 	return (
 		<div>
-			{/* Saved Local Model Profiles */}
-			<div className="mb-3 p-2 rounded border border-[var(--vscode-panel-border)]">
-				<div className="flex items-center justify-between mb-1.5">
-					<span style={{ fontWeight: 500 }}>Saved Local Profiles</span>
-					<div className="flex items-center gap-1">
-						<VSCodeButton
-							appearance="secondary"
-							disabled={isSavingProfile}
-							onClick={() => void handleSaveProfile(false)}
-							title="Save or update the selected profile with current URL, API key, Model ID, and Nickname">
-							{selectedProfileId ? "Update" : "Save"}
-						</VSCodeButton>
-						{selectedProfileId && (
-							<>
-								<VSCodeButton
-									appearance="secondary"
-									disabled={isSavingProfile}
-									onClick={() => void handleSaveProfile(true)}
-									title="Save current settings as a new profile">
-									Save New
-								</VSCodeButton>
-								<VSCodeButton
-									appearance="secondary"
-									onClick={() => void handleDeleteProfile()}
-									title="Delete selected profile">
-									Delete
-								</VSCodeButton>
-							</>
-						)}
-					</div>
-				</div>
-				<DropdownContainer className="dropdown-container">
-					<VSCodeDropdown
-						aria-label="Saved Local Profiles"
-						className="w-full"
-						key={`profiles-${providerProfiles.length}-${selectedProfileId}`}
-						onChange={(event) => {
-							const id = (event.target as HTMLSelectElement).value
-							void handleSelectProfile(id)
-						}}
-						value={selectedProfileId}>
-						<VSCodeOption value="">
-							{providerProfiles.length > 0 ? "Select a saved profile..." : "No saved profiles yet"}
-						</VSCodeOption>
-						{providerProfiles.map((profile) => {
-							const label = profile.nickname?.trim() || profile.modelId || "Unnamed"
-							return (
-								<VSCodeOption key={profile.id} value={profile.id}>
-									{`${label}${profile.baseUrl ? ` (${profile.baseUrl})` : ""}`}
-								</VSCodeOption>
-							)
-						})}
-					</VSCodeDropdown>
-				</DropdownContainer>
+			<div className="flex justify-end mb-2">
+				<VSCodeButton
+					appearance="secondary"
+					disabled={isSavingProfile}
+					onClick={() => void handleSaveProfile(true)}
+					title="Save current Base URL, API key, Model ID, and Nickname as a profile">
+					{isSavingProfile ? "Saving..." : "Save as Profile"}
+				</VSCodeButton>
 			</div>
 
 			<Tooltip>
@@ -784,8 +738,8 @@ export const OpenAICompatibleProvider = ({
 					color: "var(--vscode-descriptionForeground)",
 				}}>
 				<span style={{ color: "var(--vscode-errorForeground)" }}>
-					(<span style={{ fontWeight: 500 }}>Note:</span> Cline uses complex prompts, so behavior can vary across
-					models. Less capable models may not work as expected.)
+					\t\t\t\t\t(<span style={{ fontWeight: 500 }}>Note:</span> The Continuum, like Cline, uses complex prompts, so
+					behavior can vary across \t\t\t\t\tmodels. Less capable models may not work as expected.)
 				</span>
 			</p>
 

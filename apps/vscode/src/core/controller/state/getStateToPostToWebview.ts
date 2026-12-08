@@ -67,6 +67,7 @@ export async function getStateToPostToWebview(controller: {
 	const mcpResponsesCollapsed = stateManager.getGlobalStateKey("mcpResponsesCollapsed")
 	const favoritedModelIds = stateManager.getGlobalStateKey("favoritedModelIds")
 	const localModelProfiles = stateManager.getGlobalStateKey("localModelProfiles") || []
+	const perplexityHistory = stateManager.getGlobalStateKey("perplexityHistory") || []
 	const planModeOpenAiModelNickname = stateManager.getGlobalStateKey("planModeOpenAiModelNickname")
 	const actModeOpenAiModelNickname = stateManager.getGlobalStateKey("actModeOpenAiModelNickname")
 	const planModeModelNicknames = stateManager.getGlobalStateKey("planModeModelNicknames") || {}
@@ -162,6 +163,7 @@ export async function getStateToPostToWebview(controller: {
 		shouldShowAnnouncement,
 		favoritedModelIds,
 		localModelProfiles,
+		perplexityHistory,
 		planModeOpenAiModelNickname,
 		actModeOpenAiModelNickname,
 		planModeModelNicknames,

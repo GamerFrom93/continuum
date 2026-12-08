@@ -1,6 +1,6 @@
 import { DEFAULT_AUTO_APPROVAL_SETTINGS } from "@shared/AutoApprovalSettings"
 import { DEFAULT_BROWSER_SETTINGS } from "@shared/BrowserSettings"
-import { type ClineMessage, DEFAULT_PLATFORM, type ExtensionState } from "@shared/ExtensionMessage"
+import { type ClineMessage, DEFAULT_PLATFORM, type ExtensionState, type PerplexityHistoryItem } from "@shared/ExtensionMessage"
 import { DEFAULT_MCP_DISPLAY_MODE } from "@shared/McpDisplayMode"
 import type { UserInfo } from "@shared/proto/cline/account"
 import { EmptyRequest } from "@shared/proto/cline/common"
@@ -65,6 +65,17 @@ export interface ExtensionStateContextType extends ExtensionState {
 	setPerplexityMode: (value: boolean) => void
 	perplexityMessages: ClineMessage[]
 	setPerplexityMessages: React.Dispatch<React.SetStateAction<ClineMessage[]>>
+	perplexityThreadId: string
+	setPerplexityThreadId: (value: string) => void
+	perplexityModel: string
+	setPerplexityModel: (value: string) => void
+	perplexityThreadUrl: string
+	setPerplexityThreadUrl: (value: string) => void
+	perplexityFollowUpContext: string
+	setPerplexityFollowUpContext: (value: string) => void
+	perplexityModels: Array<{ id: string; label: string }>
+	refreshPerplexityModels: () => Promise<void>
+	openPerplexityThread: (item: PerplexityHistoryItem) => void
 	totalTasksSize: number | null
 	lastDismissedCliBannerVersion: number
 	dismissedBanners?: Array<{ bannerId: string; dismissedAt: number }>
@@ -362,6 +373,34 @@ export const ExtensionStateContextProvider: React.FC<{
 	const [mcpServers, setMcpServers] = useState<McpServer[]>([])
 	const [perplexityMode, setPerplexityMode] = useState<boolean>(false)
 	const [perplexityMessages, setPerplexityMessages] = useState<ClineMessage[]>([])
+	const [perplexityThreadId, setPerplexityThreadId] = useState<string>("")
+	const [perplexityModel, setPerplexityModel] = useState<string>("")
+	const [perplexityThreadUrl, setPerplexityThreadUrl] = useState<string>("")
+	const [perplexityFollowUpContext, setPerplexityFollowUpContext] = useState<string>("")
+	const [perplexityModels, setPerplexityModels] = useState<Array<{ id: string; label: string }>>([])
+
+	const refreshPerplexityModels = useCallback(async () => {
+		try {
+			const res = await McpServiceClient.getPerplexityModels(EmptyRequest.create({}))
+			if (Array.isArray(res.models)) {
+				setPerplexityModels(res.models.map((m) => ({ id: m.id, label: m.label })))
+			}
+		} catch (error) {
+			console.error("Failed to fetch Perplexity models:", error)
+		}
+	}, [])
+
+	const hasConnectedPerplexity = mcpServers.some(
+		(s) =>
+			!s.disabled &&
+			s.status === "connected" &&
+			(/perplexity/i.test(s.name) || s.tools?.some((t) => /perplexity/i.test(t.name))),
+	)
+	useEffect(() => {
+		if (hasConnectedPerplexity) {
+			void refreshPerplexityModels()
+		}
+	}, [hasConnectedPerplexity, refreshPerplexityModels])
 
 	const startProviderModelsRequest = useCallback((providerId: ProviderId, requestId: string) => {
 		latestModelRequestIdByProviderRef.current = { ...latestModelRequestIdByProviderRef.current, [providerId]: requestId }
@@ -784,6 +823,19 @@ export const ExtensionStateContextProvider: React.FC<{
 		}
 	}, [refreshOpenRouterModels, refreshVercelAiGatewayModels, state?.apiConfiguration?.basetenApiKey, refreshBasetenModels])
 
+	const openPerplexityThread = useCallback((item: PerplexityHistoryItem) => {
+		setPerplexityMode(true)
+		setPerplexityThreadId(item.id)
+		setPerplexityMessages(item.messages || [])
+		setPerplexityThreadUrl(item.threadUrl || "")
+		setPerplexityFollowUpContext(item.followUpContext || "")
+		setPerplexityModel(item.model || "")
+		setShowHistory(false)
+		setShowSettings(false)
+		setShowAccount(false)
+		setShowMarketplace(false)
+	}, [])
+
 	const contextValue: ExtensionStateContextType = {
 		...state,
 		didHydrateState,
@@ -802,6 +854,17 @@ export const ExtensionStateContextProvider: React.FC<{
 		setPerplexityMode,
 		perplexityMessages,
 		setPerplexityMessages,
+		perplexityThreadId,
+		setPerplexityThreadId,
+		perplexityModel,
+		setPerplexityModel,
+		perplexityThreadUrl,
+		setPerplexityThreadUrl,
+		perplexityFollowUpContext,
+		setPerplexityFollowUpContext,
+		perplexityModels,
+		refreshPerplexityModels,
+		openPerplexityThread,
 		totalTasksSize,
 		availableTerminalProfiles,
 		showMarketplace,

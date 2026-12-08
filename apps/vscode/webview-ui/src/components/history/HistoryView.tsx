@@ -1,4 +1,4 @@
-import { EmptyRequest, StringArrayRequest } from "@shared/proto/cline/common"
+import { EmptyRequest, StringArrayRequest, StringRequest } from "@shared/proto/cline/common"
 import { GetTaskHistoryRequest, TaskFavoriteRequest, type TaskItem } from "@shared/proto/cline/task"
 import { VSCodeTextField } from "@vscode/webview-ui-toolkit/react"
 import Fuse, { FuseResult } from "fuse.js"
@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select"
 import { useExtensionState } from "@/context/ExtensionStateContext"
 import { useResolvedCloudStatuses } from "@/hooks/useResolvedCloudStatuses"
-import { TaskServiceClient } from "@/services/grpc-client"
+import { McpServiceClient, TaskServiceClient } from "@/services/grpc-client"
 import { formatSize } from "@/utils/format"
 import ViewHeader from "../common/ViewHeader"
 import HistoryViewItem from "./HistoryViewItem"
@@ -41,8 +41,12 @@ const HISTORY_PAGE_SIZE = 50
 
 const HistoryView = ({ onDone }: HistoryViewProps) => {
 	const extensionStateContext = useExtensionState()
-	const { taskHistory, environment, cloudSessionsEnabled } = extensionStateContext
+	const { taskHistory, perplexityHistory = [], openPerplexityThread, environment, cloudSessionsEnabled } = extensionStateContext
 	const [searchQuery, setSearchQuery] = useState("")
+	const filteredPerplexityHistory = useMemo(() => {
+		const q = searchQuery.trim().toLowerCase()
+		return perplexityHistory.filter((item) => !q || item.title.toLowerCase().includes(q))
+	}, [perplexityHistory, searchQuery])
 	const [sortOption, setSortOption] = useState<SortOption>("newest")
 	const [lastNonRelevantSort, setLastNonRelevantSort] = useState<SortOption | null>("newest")
 	const [deleteAllDisabled, setDeleteAllDisabled] = useState(false)
@@ -498,6 +502,39 @@ const HistoryView = ({ onDone }: HistoryViewProps) => {
 
 			{/* HISTORY ITEMS */}
 			<div className="flex-grow overflow-y-auto m-0 w-full py-2">
+				{filteredPerplexityHistory.length > 0 && (
+					<div className="mb-2 border-b border-b-border-panel pb-2">
+						<div className="px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-description">
+							Perplexity Threads
+						</div>
+						{filteredPerplexityHistory.map((item) => (
+							<div
+								className="flex items-center justify-between gap-2 px-4 py-2 cursor-pointer hover:bg-[var(--vscode-list-hoverBackground)]"
+								key={item.id}
+								onClick={() => {
+									openPerplexityThread(item)
+									onDone()
+								}}>
+								<div className="min-w-0 flex-1">
+									<div className="text-sm text-foreground truncate">{item.title}</div>
+									<div className="text-xs text-description">
+										{new Date(item.ts).toLocaleString("en-US", { month: "short", day: "numeric" })}
+										{item.model ? ` · ${item.model}` : ""}
+									</div>
+								</div>
+								<button
+									aria-label="Delete Perplexity thread"
+									className="codicon codicon-trash text-description hover:text-foreground bg-transparent border-0 cursor-pointer p-1"
+									onClick={(e) => {
+										e.stopPropagation()
+										void McpServiceClient.deletePerplexityThread(StringRequest.create({ value: item.id }))
+									}}
+									type="button"
+								/>
+							</div>
+						))}
+					</div>
+				)}
 				<GroupedVirtuoso
 					className="flex-grow overflow-y-scroll"
 					components={{
