@@ -1,5 +1,7 @@
+import * as path from "node:path"
 import { ExecuteCommandInTerminalRequest, ExecuteCommandInTerminalResponse } from "@shared/proto/host/workspace"
 import * as vscode from "vscode"
+import { HostProvider } from "@/hosts/host-provider"
 import { Logger } from "@/shared/services/Logger"
 
 /**
@@ -13,8 +15,8 @@ export async function executeCommandInTerminal(
 	try {
 		// Create terminal with fixed options
 		const terminalOptions: vscode.TerminalOptions = {
-			name: "Cline",
-			iconPath: new vscode.ThemeIcon("cline-icon"),
+			name: "Continuum",
+			iconPath: vscode.Uri.file(path.join(HostProvider.get().extensionFsPath, "assets", "icons", "icon.svg")),
 			env: {
 				CLINE_ACTIVE: "true",
 			},

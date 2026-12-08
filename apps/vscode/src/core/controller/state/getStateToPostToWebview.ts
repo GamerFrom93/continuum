@@ -66,6 +66,11 @@ export async function getStateToPostToWebview(controller: {
 
 	const mcpResponsesCollapsed = stateManager.getGlobalStateKey("mcpResponsesCollapsed")
 	const favoritedModelIds = stateManager.getGlobalStateKey("favoritedModelIds")
+	const localModelProfiles = stateManager.getGlobalStateKey("localModelProfiles") || []
+	const planModeOpenAiModelNickname = stateManager.getGlobalStateKey("planModeOpenAiModelNickname")
+	const actModeOpenAiModelNickname = stateManager.getGlobalStateKey("actModeOpenAiModelNickname")
+	const planModeModelNicknames = stateManager.getGlobalStateKey("planModeModelNicknames") || {}
+	const actModeModelNicknames = stateManager.getGlobalStateKey("actModeModelNicknames") || {}
 	const lastDismissedInfoBannerVersion = stateManager.getGlobalStateKey("lastDismissedInfoBannerVersion") || 0
 	const lastDismissedModelBannerVersion = stateManager.getGlobalStateKey("lastDismissedModelBannerVersion") || 0
 	const lastDismissedCliBannerVersion = stateManager.getGlobalStateKey("lastDismissedCliBannerVersion") || 0
@@ -156,6 +161,11 @@ export async function getStateToPostToWebview(controller: {
 		taskHistory: processedTaskHistory,
 		shouldShowAnnouncement,
 		favoritedModelIds,
+		localModelProfiles,
+		planModeOpenAiModelNickname,
+		actModeOpenAiModelNickname,
+		planModeModelNicknames,
+		actModeModelNicknames,
 		backgroundCommandRunning: controller.backgroundCommandRunning ?? false,
 		backgroundCommandTaskId: controller.backgroundCommandTaskId,
 		foregroundCommandRunning: controller.foregroundCommandRunning ?? false,

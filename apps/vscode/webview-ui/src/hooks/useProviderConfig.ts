@@ -168,5 +168,5 @@ export function useProviderConfig(providerId: ProviderId) {
 				? config.reasoningEffort
 				: DEFAULT_REASONING_EFFORT_OPTION
 
-	return { config, reasoningEffort, write, commitSelection }
+	return { config, reasoningEffort, read, write, commitSelection }
 }

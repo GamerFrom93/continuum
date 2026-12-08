@@ -1,6 +1,12 @@
 import { TooltipContent, TooltipTrigger } from "@radix-ui/react-tooltip"
 import { azureOpenAiDefaultApiVersion, type OpenAiCompatibleModelInfo, openAiModelInfoSafeDefaults } from "@shared/api"
-import { OpenAiModelsRequest } from "@shared/proto/cline/models"
+import { StringRequest } from "@shared/proto/cline/common"
+import {
+	OpenAiModelsRequest,
+	SaveLocalModelProfileRequest,
+	SelectLocalModelProfileRequest,
+	SetOpenAiModelNicknameRequest,
+} from "@shared/proto/cline/models"
 import { fromProtobufModelInfo } from "@shared/proto-conversions/models/typeConversion"
 import type { Mode } from "@shared/storage/types"
 import { VSCodeButton, VSCodeCheckbox, VSCodeDropdown, VSCodeOption } from "@vscode/webview-ui-toolkit/react"
@@ -40,9 +46,15 @@ export const OpenAICompatibleProvider = ({
 	isPopup,
 	currentMode,
 }: OpenAICompatibleProviderProps) => {
-	const { apiConfiguration, remoteConfigSettings } = useExtensionState()
+	const {
+		apiConfiguration,
+		remoteConfigSettings,
+		localModelProfiles = [],
+		planModeOpenAiModelNickname,
+		actModeOpenAiModelNickname,
+	} = useExtensionState()
 	const { handleFieldChange, handleModeFieldChange } = useApiConfigurationHandlers()
-	const { config, write, commitSelection, reasoningEffort } = useProviderConfig(providerId)
+	const { config, read, write, commitSelection, reasoningEffort } = useProviderConfig(providerId)
 
 	const [modelConfigurationSelected, setModelConfigurationSelected] = useState(false)
 	const [isCustomOpenAiModelEntryVisible, setIsCustomOpenAiModelEntryVisible] = useState(false)
@@ -50,6 +62,14 @@ export const OpenAICompatibleProvider = ({
 	const [isRefreshingOpenAiModels, setIsRefreshingOpenAiModels] = useState(false)
 	const [openAiModelsError, setOpenAiModelsError] = useState<string | undefined>(undefined)
 	const [modelFieldErrors, setModelFieldErrors] = useState<Partial<Record<NumericModelOverrideKey, string>>>({})
+	const [selectedProfileId, setSelectedProfileId] = useState<string>("")
+	const [isSavingProfile, setIsSavingProfile] = useState(false)
+	const currentNickname = (currentMode === "plan" ? planModeOpenAiModelNickname : actModeOpenAiModelNickname) ?? ""
+	const latestNicknameRef = useRef(currentNickname)
+	useEffect(() => {
+		latestNicknameRef.current = currentNickname
+	}, [currentNickname])
+	const providerProfiles = localModelProfiles.filter((p) => p.providerId === providerId)
 	// Only the built-in "openai" provider stores its API key in the legacy
 	// ApiConfiguration field; custom providers keep it in their per-provider
 	// config (available only as a masked length), so there is no plaintext key
@@ -300,8 +320,121 @@ export const OpenAICompatibleProvider = ({
 		write,
 	})
 
+	const handleSelectProfile = useCallback(
+		async (profileId: string) => {
+			setSelectedProfileId(profileId)
+			if (!profileId) return
+			try {
+				await ModelsServiceClient.selectLocalModelProfile(
+					SelectLocalModelProfileRequest.create({
+						profileId,
+						mode: currentMode,
+					}),
+				)
+				await read()
+			} catch (error) {
+				console.error("Failed to select local model profile:", error)
+			}
+		},
+		[currentMode, read],
+	)
+
+	const handleSaveProfile = useCallback(
+		async (asNew = false) => {
+			const baseUrl = (latestOpenAiBaseUrlRef.current || config?.baseUrl || "").trim()
+			const modelId = (selectedModelId || "").trim()
+			if (!baseUrl && !modelId) return
+			setIsSavingProfile(true)
+			try {
+				const rawKey = latestOpenAiApiKeyRef.current
+				const isMaskedKey = savedApiKeyMask && rawKey === savedApiKeyMask
+				await ModelsServiceClient.saveLocalModelProfile(
+					SaveLocalModelProfileRequest.create({
+						id: asNew ? undefined : selectedProfileId || undefined,
+						providerId,
+						baseUrl,
+						apiKey: !isMaskedKey && rawKey ? rawKey : undefined,
+						modelId,
+						nickname: latestNicknameRef.current.trim() || undefined,
+					}),
+				)
+			} catch (error) {
+				console.error("Failed to save local model profile:", error)
+			} finally {
+				setIsSavingProfile(false)
+			}
+		},
+		[config?.baseUrl, providerId, savedApiKeyMask, selectedModelId, selectedProfileId],
+	)
+
+	const handleDeleteProfile = useCallback(async () => {
+		if (!selectedProfileId) return
+		try {
+			await ModelsServiceClient.deleteLocalModelProfile(StringRequest.create({ value: selectedProfileId }))
+			setSelectedProfileId("")
+		} catch (error) {
+			console.error("Failed to delete local model profile:", error)
+		}
+	}, [selectedProfileId])
+
 	return (
 		<div>
+			{/* Saved Local Model Profiles */}
+			<div className="mb-3 p-2 rounded border border-[var(--vscode-panel-border)]">
+				<div className="flex items-center justify-between mb-1.5">
+					<span style={{ fontWeight: 500 }}>Saved Local Profiles</span>
+					<div className="flex items-center gap-1">
+						<VSCodeButton
+							appearance="secondary"
+							disabled={isSavingProfile}
+							onClick={() => void handleSaveProfile(false)}
+							title="Save or update the selected profile with current URL, API key, Model ID, and Nickname">
+							{selectedProfileId ? "Update" : "Save"}
+						</VSCodeButton>
+						{selectedProfileId && (
+							<>
+								<VSCodeButton
+									appearance="secondary"
+									disabled={isSavingProfile}
+									onClick={() => void handleSaveProfile(true)}
+									title="Save current settings as a new profile">
+									Save New
+								</VSCodeButton>
+								<VSCodeButton
+									appearance="secondary"
+									onClick={() => void handleDeleteProfile()}
+									title="Delete selected profile">
+									Delete
+								</VSCodeButton>
+							</>
+						)}
+					</div>
+				</div>
+				<DropdownContainer className="dropdown-container">
+					<VSCodeDropdown
+						aria-label="Saved Local Profiles"
+						className="w-full"
+						key={`profiles-${providerProfiles.length}-${selectedProfileId}`}
+						onChange={(event) => {
+							const id = (event.target as HTMLSelectElement).value
+							void handleSelectProfile(id)
+						}}
+						value={selectedProfileId}>
+						<VSCodeOption value="">
+							{providerProfiles.length > 0 ? "Select a saved profile..." : "No saved profiles yet"}
+						</VSCodeOption>
+						{providerProfiles.map((profile) => {
+							const label = profile.nickname?.trim() || profile.modelId || "Unnamed"
+							return (
+								<VSCodeOption key={profile.id} value={profile.id}>
+									{`${label}${profile.baseUrl ? ` (${profile.baseUrl})` : ""}`}
+								</VSCodeOption>
+							)
+						})}
+					</VSCodeDropdown>
+				</DropdownContainer>
+			</div>
+
 			<Tooltip>
 				<TooltipTrigger>
 					<div className="mb-2.5">
@@ -401,6 +534,28 @@ export const OpenAICompatibleProvider = ({
 					style={{ width: "100%", marginBottom: 10 }}
 				/>
 			)}
+
+			<div className="mb-2.5">
+				<div className="flex items-center gap-2 mb-1">
+					<span style={{ fontWeight: 500 }}>Model Nickname (Optional)</span>
+				</div>
+				<DebouncedTextField
+					initialValue={currentNickname}
+					key={`nickname-${currentMode}-${selectedProfileId}`}
+					onChange={(value) => {
+						latestNicknameRef.current = value
+						void ModelsServiceClient.setOpenAiModelNickname(
+							SetOpenAiModelNicknameRequest.create({
+								mode: currentMode,
+								nickname: value,
+							}),
+						).catch((error) => console.error("Failed to update model nickname:", error))
+					}}
+					placeholder={"Optional nickname (defaults to Model ID if empty)"}
+					style={{ width: "100%" }}
+					type="text"
+				/>
+			</div>
 
 			{/* OpenAI Compatible Custom Headers */}
 			{(() => {

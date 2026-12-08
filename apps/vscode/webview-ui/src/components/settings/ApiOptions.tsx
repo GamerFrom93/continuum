@@ -1,3 +1,4 @@
+import { SetModelNicknameRequest } from "@shared/proto/cline/models"
 import type { Mode } from "@shared/storage/types"
 import { VSCodeTextField } from "@vscode/webview-ui-toolkit/react"
 import Fuse from "fuse.js"
@@ -7,8 +8,10 @@ import styled from "styled-components"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { PLATFORM_CONFIG, PlatformType } from "@/config/platform.config"
 import { useExtensionState } from "@/context/ExtensionStateContext"
+import { useNormalizedApiConfiguration } from "@/hooks/useNormalizedApiConfiguration"
 import { useProviderListings } from "@/hooks/useProviderListings"
-import { ClinePassHint } from "./ClinePassHint"
+import { ModelsServiceClient } from "@/services/grpc-client"
+import { DebouncedTextField } from "./common/DebouncedTextField"
 import { OPENROUTER_MODEL_PICKER_Z_INDEX } from "./OpenRouterModelPicker"
 import { AIhubmixProvider } from "./providers/AihubmixProvider"
 import { AnthropicProvider } from "./providers/AnthropicProvider"
@@ -16,7 +19,6 @@ import { AskSageProvider } from "./providers/AskSageProvider"
 import { BasetenProvider } from "./providers/BasetenProvider"
 import { BedrockProvider } from "./providers/BedrockProvider"
 import { ClaudeCodeProvider } from "./providers/ClaudeCodeProvider"
-import { ClinePassProvider } from "./providers/ClinePassProvider"
 import { ClineProvider } from "./providers/ClineProvider"
 import { DifyProvider } from "./providers/DifyProvider"
 import { GenericProviderSettings } from "./providers/GenericProviderSettings"
@@ -90,10 +92,19 @@ const ApiOptions = ({
 	initialModelTab,
 }: ApiOptionsProps) => {
 	// Use full context state for immediate save payload
-	const { apiConfiguration, remoteConfigSettings } = useExtensionState()
+	const {
+		apiConfiguration,
+		remoteConfigSettings,
+		planModeModelNicknames = {},
+		actModeModelNicknames = {},
+	} = useExtensionState()
 
 	const selectedProvider =
 		(currentMode === "plan" ? apiConfiguration?.planModeApiProvider : apiConfiguration?.actModeApiProvider) || "anthropic"
+	const { selectedModelId } = useNormalizedApiConfiguration(currentMode)
+	const modeModelNicknames = currentMode === "plan" ? planModeModelNicknames : actModeModelNicknames
+	const nicknameKey = `${selectedProvider}:${selectedModelId || ""}`
+	const currentModelNickname = modeModelNicknames[nicknameKey] ?? ""
 	const { providers: catalogProviderListings } = useProviderListings()
 	const catalogProviderListing = useMemo(
 		() => catalogProviderListings.find((provider) => provider.id === selectedProvider),
@@ -124,10 +135,12 @@ const ApiOptions = ({
 		// Source the list from the live SDK provider catalog (same data the
 		// hub client uses) so user-configured/custom providers appear too,
 		// instead of a static hand-maintained list.
-		let providers = catalogProviderListings.map((provider) => ({
-			value: provider.id,
-			label: provider.name,
-		}))
+		let providers = catalogProviderListings
+			.filter((provider) => provider.id !== "cline-pass")
+			.map((provider) => ({
+				value: provider.id,
+				label: provider.name,
+			}))
 		// Filter by platform
 		if (PLATFORM_CONFIG.type !== PlatformType.VSCODE) {
 			// Don't include VS Code LM API for non-VSCode platforms
@@ -348,8 +361,6 @@ const ApiOptions = ({
 				</ProviderDropdownWrapper>
 			</DropdownContainer>
 
-			{!isPopup && <ClinePassHint currentMode={currentMode} selectedProvider={selectedProvider} />}
-
 			{apiConfiguration && selectedProvider === "hicap" && (
 				<HicapProvider currentMode={currentMode} isPopup={isPopup} showModelOptions={showModelOptions} />
 			)}
@@ -361,10 +372,6 @@ const ApiOptions = ({
 					isPopup={isPopup}
 					showModelOptions={showModelOptions}
 				/>
-			)}
-
-			{apiConfiguration && selectedProvider === "cline-pass" && (
-				<ClinePassProvider currentMode={currentMode} isPopup={isPopup} showModelOptions={showModelOptions} />
 			)}
 
 			{apiConfiguration && selectedProvider === "asksage" && (
@@ -477,6 +484,28 @@ const ApiOptions = ({
 					providerId={selectedProvider}
 					showModelOptions={showModelOptions}
 				/>
+			)}
+
+			{apiConfiguration && showModelOptions && selectedProvider !== "openai" && !isCustomProvider && selectedModelId && (
+				<div style={{ marginTop: 4 }}>
+					<DebouncedTextField
+						initialValue={currentModelNickname}
+						key={`model-nickname-${currentMode}-${nicknameKey}`}
+						onChange={(value) => {
+							void ModelsServiceClient.setModelNickname(
+								SetModelNicknameRequest.create({
+									mode: currentMode,
+									provider: selectedProvider,
+									modelId: selectedModelId,
+									nickname: value,
+								}),
+							).catch((error) => console.error("Failed to update model nickname:", error))
+						}}
+						placeholder="Optional nickname (defaults to Model ID if empty)"
+						style={{ width: "100%" }}>
+						<span style={{ fontWeight: 500 }}>Model Nickname (Optional)</span>
+					</DebouncedTextField>
+				</div>
 			)}
 
 			{apiErrorMessage && (

@@ -69,11 +69,7 @@ const BASE_USER_TYPE_SELECTIONS: UserTypeSelection[] = [
 	{ title: "Bring my own API key", description: "Use Cline with your provider of choice", type: NEW_USER_TYPE.BYOK },
 ]
 
-/** Free leads (and is the default); ClinePass is inserted second when its models are available. */
-export function getUserTypeSelections(hasClinePassModels: boolean): UserTypeSelection[] {
-	if (!hasClinePassModels) {
-		return BASE_USER_TYPE_SELECTIONS
-	}
-	const [free, ...rest] = BASE_USER_TYPE_SELECTIONS
-	return [free, CLINE_PASS_USER_TYPE_SELECTION, ...rest]
+/** Free leads (and is the default); ClinePass is disabled in Continuum. */
+export function getUserTypeSelections(_hasClinePassModels: boolean): UserTypeSelection[] {
+	return BASE_USER_TYPE_SELECTIONS
 }

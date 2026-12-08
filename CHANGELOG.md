@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.0] - Unreleased
+
+Branched from upstream Cline `v4.1.28`.
+
+### Changed
+
+- Updated extension identity to side‑by‑side Continuum branding (`v0.1.0`).
+- Switched storage to isolated `~/.continuum` directory.
+- Added saved local model profiles with optional nickname support.
+- Introduced direct Perplexity MCP mode.
+- Removed ClinePass and the Cline account sign‑in UI.
+- Disabled telemetry, crash reporting, cloud blob sync, remote banners, and remote config polling for offline-first operation.
+
 ## [4.1.28]
 
 ### Changed

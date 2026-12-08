@@ -891,16 +891,11 @@ export class Controller {
 	 * MCP server management, OpenTelemetry, etc.).
 	 */
 	private startRemoteConfigTimer(): void {
-		// Set up 1-hour interval
-		this.remoteConfigTimer = setInterval(() => {
-			this.refreshRemoteConfig().catch((err) => Logger.error("[SdkController] Remote config timer failed:", err))
-		}, 3600000) // 1 hour
+		// Offline-first: remote config polling disabled.
 	}
 
-	async refreshRemoteConfig(options: { force?: boolean } = {}): Promise<boolean> {
-		const userId = this.authService.getInfo().user?.uid ?? "signed-out"
-		const organizationId = this.authService.getActiveOrganizationId() ?? "no-org"
-		return this.remoteConfigRefreshCoordinator.refresh(`${userId}:${organizationId}`, options)
+	async refreshRemoteConfig(_options: { force?: boolean } = {}): Promise<boolean> {
+		return false
 	}
 
 	async waitForInitialRemoteConfig(): Promise<void> {

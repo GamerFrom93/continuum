@@ -59,6 +59,16 @@ service ModelsService {
   rpc writeProviderConfig(WriteProviderConfigRequest) returns (ProviderConfigResponse);
   // Commits a mode-specific model ID with optional user-authored metadata overrides
   rpc commitModelSelection(CommitModelSelectionRequest) returns (Empty);
+  // Saves or updates a local model profile (URL, API key in secrets, model ID, nickname)
+  rpc saveLocalModelProfile(SaveLocalModelProfileRequest) returns (Empty);
+  // Applies a saved local model profile to the active provider/mode
+  rpc selectLocalModelProfile(SelectLocalModelProfileRequest) returns (Empty);
+  // Deletes a saved local model profile by ID
+  rpc deleteLocalModelProfile(StringRequest) returns (Empty);
+  // Updates the optional display nickname for the OpenAI-compatible model in the given mode
+  rpc setOpenAiModelNickname(SetOpenAiModelNicknameRequest) returns (Empty);
+  // Updates the optional display nickname for any provider/model in the given mode
+  rpc setModelNickname(SetModelNicknameRequest) returns (Empty);
 }
 
 // List of VS Code LM models
@@ -851,4 +861,31 @@ message ModelsApiConfiguration {
   optional OpenRouterModelInfo act_mode_cline_model_info = 241;
   optional string act_mode_cline_pass_model_id = 242;
   optional OpenRouterModelInfo act_mode_cline_pass_model_info = 243;
+}
+
+message SaveLocalModelProfileRequest {
+  optional string id = 1;
+  string provider_id = 2;
+  string base_url = 3;
+  optional string api_key = 4;
+  string model_id = 5;
+  optional string nickname = 6;
+  optional bool clear_api_key = 7;
+}
+
+message SelectLocalModelProfileRequest {
+  string profile_id = 1;
+  string mode = 2;
+}
+
+message SetOpenAiModelNicknameRequest {
+  string mode = 1;
+  string nickname = 2;
+}
+
+message SetModelNicknameRequest {
+  string mode = 1;
+  string provider = 2;
+  string model_id = 3;
+  string nickname = 4;
 }

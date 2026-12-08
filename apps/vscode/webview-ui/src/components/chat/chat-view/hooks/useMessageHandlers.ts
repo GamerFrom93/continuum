@@ -1,10 +1,11 @@
 import type { ClineMessage } from "@shared/ExtensionMessage"
 import { EmptyRequest, StringRequest } from "@shared/proto/cline/common"
+import { CallPerplexityMcpRequest } from "@shared/proto/cline/mcp"
 import { AskResponseRequest, NewTaskRequest } from "@shared/proto/cline/task"
 import { IntentEvent } from "@shared/proto/cline/ui"
 import { useCallback, useRef, useState } from "react"
 import { useExtensionState } from "@/context/ExtensionStateContext"
-import { SlashServiceClient, TaskServiceClient, UiServiceClient } from "@/services/grpc-client"
+import { McpServiceClient, SlashServiceClient, TaskServiceClient, UiServiceClient } from "@/services/grpc-client"
 import { buttonsForPhase, getTurnStateMessage } from "../shared/buttonConfig"
 import type { ButtonActionInvocation, ChatState, MessageHandlers } from "../types/chatTypes"
 
@@ -30,7 +31,15 @@ function isCompactionCommand(text: string): boolean {
  * Handles sending messages, button clicks, and task management
  */
 export function useMessageHandlers(messages: ClineMessage[], chatState: ChatState): MessageHandlers {
-	const { backgroundCommandRunning, turnState, cloudSessionsEnabled, cloudTaskTarget } = useExtensionState()
+	const {
+		backgroundCommandRunning,
+		turnState,
+		cloudSessionsEnabled,
+		cloudTaskTarget,
+		perplexityMode,
+		perplexityMessages,
+		setPerplexityMessages,
+	} = useExtensionState()
 	const {
 		setInputValue,
 		activeQuote,
@@ -261,6 +270,75 @@ export function useMessageHandlers(messages: ClineMessage[], chatState: ChatStat
 					return
 				}
 
+				if (perplexityMode && messageToSend && !recoveryDraft) {
+					clearSentMessageState()
+					setSendingDisabled(true)
+					const isStandalonePerplexity =
+						messages.length === 0 ||
+						(messages.length > 0 && perplexityMessages.length > 0 && messages === perplexityMessages)
+					const responseTs = Date.now() + 1
+					if (isStandalonePerplexity) {
+						const userSay = perplexityMessages.length === 0 ? "task" : "user_feedback"
+						setPerplexityMessages((prev) => [
+							...prev,
+							{
+								ts: Date.now(),
+								type: "say",
+								say: userSay,
+								text: messageToSend,
+								images,
+								files,
+								partial: false,
+							},
+							{
+								ts: responseTs,
+								type: "say",
+								say: "text",
+								text: "Querying Perplexity MCP...",
+								partial: true,
+							},
+						])
+					}
+					try {
+						const response = await McpServiceClient.callPerplexityMcp(
+							CallPerplexityMcpRequest.create({
+								query: messageToSend,
+							}),
+						)
+						if (isStandalonePerplexity) {
+							setPerplexityMessages((prev) =>
+								prev.map((msg) =>
+									msg.ts === responseTs
+										? {
+												...msg,
+												text: response.responseText,
+												partial: false,
+											}
+										: msg,
+								),
+							)
+						}
+					} catch (error) {
+						const errMsg = error instanceof Error ? error.message : String(error)
+						if (isStandalonePerplexity) {
+							setPerplexityMessages((prev) =>
+								prev.map((msg) =>
+									msg.ts === responseTs
+										? {
+												...msg,
+												text: `Perplexity MCP error: ${errMsg}`,
+												partial: false,
+											}
+										: msg,
+								),
+							)
+						}
+					} finally {
+						setSendingDisabled(false)
+					}
+					return
+				}
+
 				if (messages.length === 0) {
 					// Cloud selected means cloud requested, even without a repository: the
 					// extension refuses an incomplete cloud request rather than running the
@@ -438,6 +516,9 @@ export function useMessageHandlers(messages: ClineMessage[], chatState: ChatStat
 			chatState,
 			cloudSessionsEnabled,
 			cloudTaskTarget,
+			perplexityMode,
+			perplexityMessages,
+			setPerplexityMessages,
 		],
 	)
 
@@ -456,9 +537,10 @@ export function useMessageHandlers(messages: ClineMessage[], chatState: ChatStat
 			// on the previous task (#12924).
 			setPendingUserMessage(undefined)
 			setPendingResponse(undefined)
+			setPerplexityMessages([])
 			await TaskServiceClient.clearTask(EmptyRequest.create({}))
 		},
-		[messages.length, setPendingUserMessage, setPendingResponse],
+		[messages.length, setPendingUserMessage, setPendingResponse, setPerplexityMessages],
 	)
 
 	// Start a new task

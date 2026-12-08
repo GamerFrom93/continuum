@@ -50,7 +50,8 @@ const ChatView = ({ isHidden, showAnnouncement, hideAnnouncement, showHistoryVie
 	const showNavbar = useShowNavbar()
 	const {
 		version,
-		clineMessages: messages,
+		clineMessages: rawMessages,
+		perplexityMessages,
 		taskHistory,
 		telemetrySetting,
 		mode,
@@ -63,6 +64,7 @@ const ChatView = ({ isHidden, showAnnouncement, hideAnnouncement, showHistoryVie
 		cloudTaskTarget,
 		currentCloudTask,
 	} = useExtensionState()
+	const messages = rawMessages.length > 0 ? rawMessages : perplexityMessages
 	const isProdHostedApp = userInfo?.apiBaseUrl === "https://app.cline.bot"
 	const shouldShowQuickWins = isProdHostedApp && (!taskHistory || taskHistory.length < QUICK_WINS_HISTORY_THRESHOLD)
 

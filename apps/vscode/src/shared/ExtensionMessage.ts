@@ -37,6 +37,15 @@ export const DEFAULT_PLATFORM = "unknown"
 
 export const COMMAND_CANCEL_TOKEN = "__cline_command_cancel__"
 
+export interface LocalModelProfile {
+	id: string
+	providerId: string
+	baseUrl: string
+	modelId: string
+	nickname?: string
+	hasApiKey?: boolean
+}
+
 export interface ExtensionState {
 	isNewUser: boolean
 	welcomeViewCompleted: boolean
@@ -125,6 +134,11 @@ export interface ExtensionState {
 	subagentsEnabled?: boolean
 	worktreesEnabled?: ClineFeatureSetting
 	favoritedModelIds: string[]
+	localModelProfiles?: LocalModelProfile[]
+	planModeOpenAiModelNickname?: string
+	actModeOpenAiModelNickname?: string
+	planModeModelNicknames?: Record<string, string>
+	actModeModelNicknames?: Record<string, string>
 	// NEW: Add workspace information
 	workspaceRoots: WorkspaceRoot[]
 	primaryRootIndex: number

@@ -45,7 +45,7 @@ export const GlobalFileNames = {
  * This is intended to eventually replace ~/Documents/Cline as the global config location.
  */
 function getClineHomePath(): string {
-	return path.join(os.homedir(), ".cline")
+	return path.join(os.homedir(), ".continuum")
 }
 
 export async function ensureTaskDirectoryExists(taskId: string): Promise<string> {

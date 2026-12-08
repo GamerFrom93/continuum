@@ -3,7 +3,6 @@ import { StringRequest } from "@shared/proto/cline/common"
 import { FileSearchRequest, FileSearchType, RelativePathsRequest } from "@shared/proto/cline/file"
 import { PlanActMode, TogglePlanActModeRequest } from "@shared/proto/cline/state"
 import { type SlashCommand } from "@shared/slashCommands"
-import { Mode } from "@shared/storage/types"
 import { VSCodeButton } from "@vscode/webview-ui-toolkit/react"
 import { AtSignIcon, PlusIcon, TriangleAlertIcon } from "lucide-react"
 import type React from "react"
@@ -95,8 +94,12 @@ interface GitCommit {
 
 const PLAN_MODE_COLOR = "var(--vscode-activityWarningBadge-background)"
 const ACT_MODE_COLOR = "var(--vscode-focusBorder)"
+const PERPLEXITY_MODE_COLOR = "#eab308"
+
+type DialMode = "plan" | "act" | "perplexity"
 
 const SwitchContainer = styled.div`
+	position: relative;
 	display: flex;
 	align-items: center;
 	background-color: transparent;
@@ -111,14 +114,16 @@ const SwitchContainer = styled.div`
 `
 
 const Slider = styled.div.withConfig({
-	shouldForwardProp: (prop) => !["isAct", "isPlan"].includes(prop),
-})<{ isAct: boolean; isPlan?: boolean }>`
+	shouldForwardProp: (prop) => !["dialMode", "sliderLeft", "sliderWidth"].includes(prop),
+})<{ dialMode: DialMode; sliderLeft: number; sliderWidth: number }>`
 	position: absolute;
+	top: 0;
+	left: ${(props) => props.sliderLeft}px;
 	height: 100%;
-	width: 50%;
-	background-color: ${(props) => (props.isPlan ? PLAN_MODE_COLOR : ACT_MODE_COLOR)};
-	transition: transform 0.2s ease;
-	transform: translateX(${(props) => (props.isAct ? "100%" : "0%")});
+	width: ${(props) => props.sliderWidth}px;
+	background-color: ${(props) =>
+		props.dialMode === "plan" ? PLAN_MODE_COLOR : props.dialMode === "perplexity" ? PERPLEXITY_MODE_COLOR : ACT_MODE_COLOR};
+	transition: left 0.2s ease, width 0.2s ease, background-color 0.2s ease;
 `
 
 const ButtonGroup = styled.div`
@@ -228,6 +233,12 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 			cloudTaskTarget,
 			currentCloudTask,
 			cloudModelId,
+			planModeOpenAiModelNickname,
+			actModeOpenAiModelNickname,
+			planModeModelNicknames = {},
+			actModeModelNicknames = {},
+			perplexityMode,
+			setPerplexityMode,
 		} = useExtensionState()
 		// Cloud sessions are Act-only (like the desktop app and the cloud dashboard).
 		// While a cloud task is shown, or a new task is about to run in the cloud,
@@ -235,6 +246,7 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 		const cloudActOnly =
 			!!currentCloudTask || (clineMessages.length === 0 && !!cloudSessionsEnabled && cloudTaskTarget?.target === "cloud")
 		const mode = cloudActOnly ? "act" : selectedMode
+		const activeDialMode: DialMode = !cloudActOnly && perplexityMode ? "perplexity" : mode
 		const [isTextAreaFocused, setIsTextAreaFocused] = useState(false)
 		const [isDraggingOver, setIsDraggingOver] = useState(false)
 		const [gitCommits, setGitCommits] = useState<GitCommit[]>([])
@@ -258,7 +270,21 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 		const [intendedCursorPosition, setIntendedCursorPosition] = useState<number | null>(null)
 		const contextMenuContainerRef = useRef<HTMLDivElement>(null)
 
-		const [shownTooltipMode, setShownTooltipMode] = useState<Mode | null>(null)
+		const [shownTooltipMode, setShownTooltipMode] = useState<DialMode | null>(null)
+		const dialSegmentRefs = useRef<Partial<Record<DialMode, HTMLDivElement | null>>>({})
+		const [sliderRect, setSliderRect] = useState<{ left: number; width: number }>({ left: 0, width: 0 })
+
+		useLayoutEffect(() => {
+			const updateRect = () => {
+				const el = dialSegmentRefs.current[activeDialMode]
+				if (el) {
+					setSliderRect({ left: el.offsetLeft, width: el.offsetWidth })
+				}
+			}
+			updateRect()
+			window.addEventListener("resize", updateRect)
+			return () => window.removeEventListener("resize", updateRect)
+		}, [activeDialMode, cloudActOnly])
 		const [pendingInsertions, setPendingInsertions] = useState<string[]>([])
 		const _shiftHoldTimerRef = useRef<NodeJS.Timeout | null>(null)
 		const [showUnsupportedFileError, setShowUnsupportedFileError] = useState(false)
@@ -1037,63 +1063,94 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 			[updateCursorPosition],
 		)
 
+		const selectDialMode = useCallback(
+			(targetDialMode: DialMode) => {
+				if (cloudActOnly) {
+					return
+				}
+				if (targetDialMode === "perplexity") {
+					setPerplexityMode(true)
+					setTimeout(() => textAreaRef.current?.focus(), 50)
+					return
+				}
+				setPerplexityMode(false)
+				if (mode === targetDialMode) {
+					setTimeout(() => textAreaRef.current?.focus(), 50)
+					return
+				}
+				void (async () => {
+					const convertedProtoMode = targetDialMode === "plan" ? PlanActMode.PLAN : PlanActMode.ACT
+					const submittedText = inputValue
+					const submittedImages = selectedImages
+					const submittedFiles = selectedFiles
+					const response = await StateServiceClient.togglePlanActModeProto(
+						TogglePlanActModeRequest.create({
+							mode: convertedProtoMode,
+							chatContent: {
+								message: submittedText.trim() ? submittedText : undefined,
+								images: submittedImages,
+								files: submittedFiles,
+							},
+						}),
+					)
+					// Focus the textarea after mode toggle with slight delay
+					setTimeout(() => {
+						const consumedComposerContent = response.value === true
+						const currentText = textAreaRef.current?.value ?? ""
+						// Reconcile only the submitted draft: the rebuild can take a moment
+						// and the user may have typed new content in the meantime.
+						const draftAction = getModeToggleDraftAction({
+							consumed: consumedComposerContent,
+							currentText,
+							submittedText,
+						})
+
+						switch (draftAction) {
+							case "clear":
+								setInputValue("")
+								break
+							case "restore":
+								setInputValue(submittedText)
+								break
+							case "keep":
+								break
+						}
+
+						if (consumedComposerContent) {
+							setSelectedImages((current) => (current === submittedImages ? [] : current))
+							setSelectedFiles((current) => (current === submittedFiles ? [] : current))
+						} else {
+							if (submittedImages.length > 0) {
+								setSelectedImages((current) => (current.length === 0 ? submittedImages : current))
+							}
+							if (submittedFiles.length > 0) {
+								setSelectedFiles((current) => (current.length === 0 ? submittedFiles : current))
+							}
+						}
+						textAreaRef.current?.focus()
+					}, 100)
+				})()
+			},
+			[
+				cloudActOnly,
+				mode,
+				setPerplexityMode,
+				inputValue,
+				selectedImages,
+				selectedFiles,
+				setInputValue,
+				setSelectedImages,
+				setSelectedFiles,
+			],
+		)
+
 		const onModeToggle = useCallback(() => {
 			if (cloudActOnly) {
 				return
 			}
-			void (async () => {
-				const convertedProtoMode = mode === "plan" ? PlanActMode.ACT : PlanActMode.PLAN
-				const submittedText = inputValue
-				const submittedImages = selectedImages
-				const submittedFiles = selectedFiles
-				const response = await StateServiceClient.togglePlanActModeProto(
-					TogglePlanActModeRequest.create({
-						mode: convertedProtoMode,
-						chatContent: {
-							message: submittedText.trim() ? submittedText : undefined,
-							images: submittedImages,
-							files: submittedFiles,
-						},
-					}),
-				)
-				// Focus the textarea after mode toggle with slight delay
-				setTimeout(() => {
-					const consumedComposerContent = response.value === true
-					const currentText = textAreaRef.current?.value ?? ""
-					// Reconcile only the submitted draft: the rebuild can take a moment
-					// and the user may have typed new content in the meantime.
-					const draftAction = getModeToggleDraftAction({
-						consumed: consumedComposerContent,
-						currentText,
-						submittedText,
-					})
-
-					switch (draftAction) {
-						case "clear":
-							setInputValue("")
-							break
-						case "restore":
-							setInputValue(submittedText)
-							break
-						case "keep":
-							break
-					}
-
-					if (consumedComposerContent) {
-						setSelectedImages((current) => (current === submittedImages ? [] : current))
-						setSelectedFiles((current) => (current === submittedFiles ? [] : current))
-					} else {
-						if (submittedImages.length > 0) {
-							setSelectedImages((current) => (current.length === 0 ? submittedImages : current))
-						}
-						if (submittedFiles.length > 0) {
-							setSelectedFiles((current) => (current.length === 0 ? submittedFiles : current))
-						}
-					}
-					textAreaRef.current?.focus()
-				}, 100)
-			})()
-		}, [cloudActOnly, mode, inputValue, selectedImages, selectedFiles, setInputValue, setSelectedImages, setSelectedFiles])
+			const nextDialMode: DialMode = activeDialMode === "plan" ? "act" : activeDialMode === "act" ? "perplexity" : "plan"
+			selectDialMode(nextDialMode)
+		}, [cloudActOnly, activeDialMode, selectDialMode])
 
 		useShortcut(usePlatform().togglePlanActKeys, onModeToggle, { disableTextInputs: false }) // important that we don't disable the text input here
 
@@ -1163,40 +1220,76 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 					? `cline-pass:${cloudModel.replace(/^cline-pass\//, "")}`
 					: `cline:${cloudModel}`
 			}
+			if (activeDialMode === "perplexity") {
+				const connectedPerplexityServer = mcpServers.find(
+					(s) =>
+						!s.disabled &&
+						s.status === "connected" &&
+						(/perplexity/i.test(s.name) || s.tools?.some((t) => /perplexity/i.test(t.name))),
+				)
+				return `perplexity-mcp:${connectedPerplexityServer?.name ?? "not connected"}`
+			}
 			if (!apiConfiguration) {
 				return unknownModel
 			}
+			const modeNicknames = mode === "plan" ? planModeModelNicknames : actModeModelNicknames
+			const getNicknamedId = (rawId: string) => {
+				const nick = modeNicknames[`${selectedProvider}:${rawId}`]?.trim()
+				return nick || rawId
+			}
 			switch (selectedProvider) {
 				case "cline":
-					return `${selectedProvider}:${selectedModelId}`
-				case "cline-pass":
+					return `${selectedProvider}:${getNicknamedId(selectedModelId)}`
+				case "cline-pass": {
 					// Free models selected on ClinePass go through Cline usage billing,
 					// so label them the same way as the cline provider
-					return selectedModelId.startsWith("cline-pass/")
-						? `${selectedProvider}:${selectedModelId.replace(/^cline-pass\//, "")}`
-						: `cline:${selectedModelId}`
-				case "openai":
-					return `openai-compat:${selectedModelId}`
-				case "vscode-lm":
-					return `vscode-lm:${vsCodeLmModelSelector ? `${vsCodeLmModelSelector.vendor ?? ""}/${vsCodeLmModelSelector.family ?? ""}` : unknownModel}`
+					const baseId = selectedModelId.startsWith("cline-pass/")
+						? selectedModelId.replace(/^cline-pass\//, "")
+						: selectedModelId
+					const prefix = selectedModelId.startsWith("cline-pass/") ? selectedProvider : "cline"
+					return `${prefix}:${getNicknamedId(baseId)}`
+				}
+				case "openai": {
+					const legacyNick = (mode === "plan" ? planModeOpenAiModelNickname : actModeOpenAiModelNickname)?.trim()
+					return `openai-compat:${legacyNick || getNicknamedId(selectedModelId)}`
+				}
+				case "vscode-lm": {
+					const raw = vsCodeLmModelSelector
+						? `${vsCodeLmModelSelector.vendor ?? ""}/${vsCodeLmModelSelector.family ?? ""}`
+						: unknownModel
+					return `vscode-lm:${getNicknamedId(raw)}`
+				}
 				case "together":
-					return `${selectedProvider}:${togetherModelId}`
+					return `${selectedProvider}:${getNicknamedId(togetherModelId || selectedModelId)}`
 				case "lmstudio":
-					return `${selectedProvider}:${lmStudioModelId}`
+					return `${selectedProvider}:${getNicknamedId(lmStudioModelId || selectedModelId)}`
 				case "ollama":
-					return `${selectedProvider}:${ollamaModelId}`
+					return `${selectedProvider}:${getNicknamedId(ollamaModelId || selectedModelId)}`
 				case "litellm":
-					return `${selectedProvider}:${liteLlmModelId}`
+					return `${selectedProvider}:${getNicknamedId(liteLlmModelId || selectedModelId)}`
 				case "requesty":
-					return `${selectedProvider}:${requestyModelId}`
+					return `${selectedProvider}:${getNicknamedId(requestyModelId || selectedModelId)}`
 				case "vercel-ai-gateway":
-					return `${selectedProvider}:${vercelAiGatewayModelId || selectedModelId}`
+					return `${selectedProvider}:${getNicknamedId(vercelAiGatewayModelId || selectedModelId)}`
 				case "anthropic":
 				case "openrouter":
 				default:
-					return `${selectedProvider}:${selectedModelId}`
+					return `${selectedProvider}:${getNicknamedId(selectedModelId)}`
 			}
-		}, [apiConfiguration, mode, selectedProvider, selectedModelId, cloudActOnly, cloudModelId])
+		}, [
+			apiConfiguration,
+			mode,
+			activeDialMode,
+			mcpServers,
+			selectedProvider,
+			selectedModelId,
+			cloudActOnly,
+			cloudModelId,
+			planModeOpenAiModelNickname,
+			actModeOpenAiModelNickname,
+			planModeModelNicknames,
+			actModeModelNicknames,
+		])
 
 		// Function to show error message for unsupported files for drag and drop
 		const showUnsupportedFileErrorMessage = () => {
@@ -1714,28 +1807,46 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 								className="text-xs px-2 flex flex-col gap-1"
 								hidden={shownTooltipMode === null}
 								side="top">
-								{`In ${shownTooltipMode === "act" ? "Act" : "Plan"}  mode, Cline will ${shownTooltipMode === "act" ? "complete the task immediately" : "gather information to architect a plan"}`}
+								{shownTooltipMode === "perplexity"
+									? "In Perplexity mode, Continuum sends your message directly to your connected Perplexity MCP server without an in-between model"
+									: `In ${shownTooltipMode === "act" ? "Act" : "Plan"} mode, Continuum will ${shownTooltipMode === "act" ? "complete the task immediately" : "gather information to architect a plan"}`}
 								<p className="text-description/80 text-xs mb-0">
-									Toggle w/ <kbd className="text-muted-foreground mx-1">{togglePlanActKeys}</kbd>
+									Cycle w/ <kbd className="text-muted-foreground mx-1">{togglePlanActKeys}</kbd>
 								</p>
 							</TooltipContent>
 							<TooltipTrigger>
-								<SwitchContainer data-testid="mode-switch" onClick={onModeToggle}>
-									<Slider isAct={mode === "act"} isPlan={mode === "plan"} />
-									{["Plan", "Act"].map((m) => (
-										<div
-											aria-checked={mode === m.toLowerCase()}
-											className={cn(
-												"pt-0.5 pb-px px-2 z-10 text-xs w-1/2 text-center bg-transparent",
-												mode === m.toLowerCase() ? "text-white" : "text-input-foreground",
-											)}
-											key={m}
-											onMouseLeave={() => setShownTooltipMode(null)}
-											onMouseOver={() => setShownTooltipMode(m.toLowerCase() === "plan" ? "plan" : "act")}
-											role="switch">
-											{m}
-										</div>
-									))}
+								<SwitchContainer data-testid="mode-switch">
+									<Slider
+										dialMode={activeDialMode}
+										sliderLeft={sliderRect.left}
+										sliderWidth={sliderRect.width}
+									/>
+									{(["Plan", "Act", "Perplexity"] as const).map((m) => {
+										const itemMode = m.toLowerCase() as DialMode
+										return (
+											<div
+												aria-checked={activeDialMode === itemMode}
+												className={cn(
+													"pt-0.5 pb-px px-2 z-10 text-xs text-center bg-transparent whitespace-nowrap",
+													activeDialMode === itemMode
+														? "text-black font-medium"
+														: "text-input-foreground",
+												)}
+												key={m}
+												onClick={(e) => {
+													e.stopPropagation()
+													selectDialMode(itemMode)
+												}}
+												onMouseLeave={() => setShownTooltipMode(null)}
+												onMouseOver={() => setShownTooltipMode(itemMode)}
+												ref={(el) => {
+													dialSegmentRefs.current[itemMode] = el
+												}}
+												role="switch">
+												{m}
+											</div>
+										)
+									})}
 								</SwitchContainer>
 							</TooltipTrigger>
 						</Tooltip>

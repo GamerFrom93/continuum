@@ -19,8 +19,25 @@ service McpService {
   rpc authenticateMcpServer(StringRequest) returns (Empty);
   rpc getLatestMcpServers(Empty) returns (McpServers);
 
+  // Calls a connected Perplexity MCP server directly without an in-between LLM
+  rpc callPerplexityMcp(CallPerplexityMcpRequest) returns (CallPerplexityMcpResponse);
+
   // Subscribe to MCP server updates
   rpc subscribeToMcpServers(EmptyRequest) returns (stream McpServers);
+}
+
+message CallPerplexityMcpRequest {
+  Metadata metadata = 1;
+  string query = 2;
+  optional string server_name = 3;
+  optional string tool_name = 4;
+}
+
+message CallPerplexityMcpResponse {
+  string response_text = 1;
+  string server_name = 2;
+  string tool_name = 3;
+  bool is_error = 4;
 }
 
 message ToggleMcpServerRequest {

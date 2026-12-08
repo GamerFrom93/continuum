@@ -150,15 +150,8 @@ export class BannerService {
 	}
 
 	public getActiveBanners(): BannerCardData[] {
-		this.ensureFreshCache()
-
-		const activeBanners = this.cachedBanners
-			.filter((b) => b.placement !== "welcome")
-			.filter((b) => !this.isBannerDismissed(b.id))
-			.map((b) => this.toBannerCardData(b))
-			.filter((b): b is BannerCardData => b !== null)
-
-		return activeBanners
+		// Offline-first: do not fetch remote banners from Cline backend.
+		return []
 	}
 
 	/**
@@ -168,24 +161,7 @@ export class BannerService {
 	 * so the webview falls back to hardcoded welcome items.
 	 */
 	public getWelcomeBanners(): BannerCardData[] | undefined {
-		const isLocal = process.env.IS_DEV === "true" || process.env.CLINE_ENVIRONMENT === "local"
-		const flagEnabled = isLocal || featureFlagsService.getBooleanFlagEnabled(FeatureFlag.REMOTE_WELCOME_BANNERS)
-
-		if (!flagEnabled) {
-			return undefined
-		}
-		const bypassDismissals = process.env.IS_DEV === "true" || process.env.CLINE_ENVIRONMENT === "local"
-
-		this.ensureFreshCache()
-
-		const welcomeCandidates = this.cachedBanners.filter((b) => b.placement === "welcome")
-
-		const welcomeBanners = welcomeCandidates
-			.filter((b) => bypassDismissals || !this.isBannerDismissed(b.id))
-			.map((b) => this.toBannerCardData(b))
-			.filter((b): b is BannerCardData => b !== null)
-
-		return welcomeBanners
+		return undefined
 	}
 
 	/**

@@ -10,6 +10,7 @@ import {
 import { BrowserSettings, DEFAULT_BROWSER_SETTINGS } from "@shared/BrowserSettings"
 import { ClineRulesToggles } from "@shared/cline-rules"
 import type { CloudTaskTargetSelection, RememberedCloudStatuses } from "@shared/cloud/cloud-sessions"
+import type { LocalModelProfile } from "@shared/ExtensionMessage"
 import { HistoryItem } from "@shared/HistoryItem"
 import { DEFAULT_MCP_DISPLAY_MODE, McpDisplayMode } from "@shared/McpDisplayMode"
 import { toLegacyApiProvider } from "@shared/model-catalog/provider-helpers"
@@ -71,6 +72,11 @@ const GLOBAL_STATE_FIELDS = {
 	taskHistory: { default: [] as HistoryItem[], isAsync: true },
 	userInfo: { default: undefined as UserInfo | undefined },
 	favoritedModelIds: { default: [] as string[] },
+	localModelProfiles: { default: [] as LocalModelProfile[] },
+	planModeOpenAiModelNickname: { default: undefined as string | undefined },
+	actModeOpenAiModelNickname: { default: undefined as string | undefined },
+	planModeModelNicknames: { default: {} as Record<string, string> },
+	actModeModelNicknames: { default: {} as Record<string, string> },
 	mcpMarketplaceEnabled: { default: true as boolean },
 	mcpResponsesCollapsed: { default: false as boolean },
 	terminalReuseEnabled: { default: true as boolean },
@@ -364,6 +370,7 @@ const SECRETS_KEYS = [
 	"mcpOAuthSecrets",
 	"openai-codex-oauth-credentials", // JSON blob containing OAuth tokens for OpenAI Codex (ChatGPT subscription)
 	"wandbApiKey",
+	"localModelProfileApiKeys",
 ] as const
 
 // WARNING, these are not ALL of the local state keys in practice. For example, FileContextTracker

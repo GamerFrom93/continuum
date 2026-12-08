@@ -2,7 +2,9 @@
 // Import the module and reference it with the alias vscode in your code below
 
 import assert from "node:assert"
+import os from "node:os"
 import { disableCurrentDirectoryExecutableSearch } from "@cline/shared"
+import { setClineDir } from "@cline/shared/storage"
 import * as vscode from "vscode"
 import { Logger } from "@/shared/services/Logger"
 import { sendAccountButtonClickedEvent } from "./core/controller/ui/subscribeToAccountButtonClicked"
@@ -80,10 +82,12 @@ export async function activate(context: vscode.ExtensionContext) {
 	// Must run BEFORE the file export so we copy clean state.
 	await cleanupLegacyVSCodeStorage(context)
 
-	// 3. One-time export of VSCode's native storage to shared file-backed stores.
-	// After this, all platforms (VSCode, CLI, JetBrains) read from ~/.cline/data/.
+	// 3. Point Continuum to its own dedicated home/data directory (~/.continuum)
+	// so chat history, tasks, settings, and secrets stay isolated from Cline (~/.cline).
+	const continuumDir = process.env.CONTINUUM_DIR?.trim() || path.join(os.homedir(), ".continuum")
+	setClineDir(continuumDir)
 	const workspacePath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
-	const storageContext = createStorageContext({ workspacePath })
+	const storageContext = createStorageContext({ clineDir: continuumDir, workspacePath })
 	await exportVSCodeStorageToSharedFiles(context, storageContext)
 	migrateOpenAiCompatibleBaseUrlToV1(storageContext)
 
