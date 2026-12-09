@@ -124,6 +124,7 @@ const ApiOptions = ({
 			getFallbackGenericProviderSettings(selectedProvider))
 
 	const [selectedProfileId, setSelectedProfileId] = useState<string>("")
+	const [profileGeneration, setProfileGeneration] = useState(0)
 
 	// Handler to quickly select a saved local model profile, regardless of the current provider
 	const handleSelectProfile = useCallback(
@@ -134,6 +135,7 @@ const ApiOptions = ({
 				await ModelsServiceClient.selectLocalModelProfile(
 					SelectLocalModelProfileRequest.create({ profileId, mode: currentMode }),
 				)
+				setProfileGeneration((prev) => prev + 1)
 			} catch (error) {
 				console.error("Failed to select local model profile:", error)
 			}
@@ -549,6 +551,7 @@ const ApiOptions = ({
 				<OpenAICompatibleProvider
 					currentMode={currentMode}
 					isPopup={isPopup}
+					key={`${selectedProvider}-${profileGeneration}`}
 					providerId={selectedProvider}
 					showModelOptions={showModelOptions}
 				/>

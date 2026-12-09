@@ -44,6 +44,10 @@ export interface LocalModelProfile {
 	modelId: string
 	nickname?: string
 	hasApiKey?: boolean
+	headers?: Record<string, string>
+	reasoningEffort?: string
+	modelOverrides?: Record<string, unknown>
+	azureApiVersion?: string
 }
 
 export interface PerplexityHistoryItem {

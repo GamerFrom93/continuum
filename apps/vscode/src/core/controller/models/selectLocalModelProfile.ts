@@ -1,3 +1,4 @@
+import type { ModelSelectionOverrides } from "@/sdk/model-catalog/contracts"
 import { toLegacyApiProvider } from "@/shared/model-catalog/provider-helpers"
 import { Empty } from "@/shared/proto/cline/common"
 import { SelectLocalModelProfileRequest } from "@/shared/proto/cline/models"
@@ -22,22 +23,28 @@ export async function selectLocalModelProfile(
 
 	const previousApiConfiguration = controller.stateManager.getApiConfiguration?.()
 
-	// Apply baseUrl and apiKey to ProviderConfigStore
+	// Apply baseUrl, apiKey, headers, and reasoningEffort to ProviderConfigStore
 	controller.getProviderConfigStore().write(providerId, {
 		baseUrl: profile.baseUrl,
 		apiKey,
+		headers: profile.headers ?? {},
+		reasoning: profile.reasoningEffort ? { enabled: true, effort: profile.reasoningEffort } : null,
 	})
 
-	// Commit model selection for the active mode
+	// Commit model selection (and saved advanced overrides) for the active mode
 	if (profile.modelId) {
+		const overrides = profile.modelOverrides as ModelSelectionOverrides | undefined
 		const cachedModels = controller.getProviderCatalog().peekModels(providerId)
 		const baseModelInfoHint = cachedModels?.ok ? cachedModels.models.get(profile.modelId) : undefined
+		const selection = {
+			providerId,
+			modelId: profile.modelId,
+			...(overrides ? { overrides } : {}),
+		}
 		if (baseModelInfoHint) {
-			controller
-				.getProviderConfigStore()
-				.commitSelection(providerId, mode, { providerId, modelId: profile.modelId }, baseModelInfoHint)
+			controller.getProviderConfigStore().commitSelection(providerId, mode, selection, baseModelInfoHint)
 		} else {
-			controller.getProviderConfigStore().commitSelection(providerId, mode, { providerId, modelId: profile.modelId })
+			controller.getProviderConfigStore().commitSelection(providerId, mode, selection)
 		}
 	}
 
@@ -47,11 +54,13 @@ export async function selectLocalModelProfile(
 		[`${mode}ModeApiProvider`]: legacyProvider,
 		...(profile.modelId ? { [getProviderModelIdKey(legacyProvider, mode)]: profile.modelId } : {}),
 		[nicknameKey]: profile.nickname?.trim() || undefined,
+		...(profile.azureApiVersion !== undefined ? { azureApiVersion: profile.azureApiVersion } : {}),
 	})
 
 	if (providerId.toString() === "openai" || providerId.toString() === "openai-compatible") {
 		controller.stateManager.setGlobalState("openAiBaseUrl", profile.baseUrl)
 		controller.stateManager.setSecret("openAiApiKey", apiKey || undefined)
+		controller.stateManager.setGlobalState("openAiHeaders", profile.headers ?? {})
 	}
 
 	await controller.stateManager.flushPendingState?.()

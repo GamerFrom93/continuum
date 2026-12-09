@@ -871,6 +871,7 @@ message SaveLocalModelProfileRequest {
   string model_id = 5;
   optional string nickname = 6;
   optional bool clear_api_key = 7;
+  optional string mode = 8;
 }
 
 message SelectLocalModelProfileRequest {
